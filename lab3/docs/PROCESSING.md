@@ -11,7 +11,8 @@ flowchart LR
     Q -.->|невдалі повертаються| Q
 ```
 
-Код: [`../functions/processor/`](../functions/processor/).
+Код: [`../functions/processor/`](../functions/processor/), спільна робота з базою —
+[`../functions/common/`](../functions/common/).
 
 ## Дизайн: одна функція-диспетчер
 

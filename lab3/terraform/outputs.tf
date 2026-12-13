@@ -9,6 +9,11 @@ output "api_key" {
   sensitive   = true
 }
 
+output "history_url" {
+  description = "Адреса історії вимірювань (замініть {sensor_id})"
+  value       = "${aws_api_gateway_stage.prod.invoke_url}/sensors/{sensor_id}/history"
+}
+
 output "queue_url" {
   description = "URL черги вимірювань"
   value       = aws_sqs_queue.measurements.url

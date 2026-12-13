@@ -148,6 +148,7 @@ resource "aws_api_gateway_deployment" "main" {
   triggers = {
     redeploy = sha1(join(",", [
       filesha1("${path.module}/api.tf"),
+      filesha1("${path.module}/history.tf"),
       filesha1("${path.module}/measurement.schema.json"),
     ]))
   }
@@ -161,6 +162,7 @@ resource "aws_api_gateway_deployment" "main" {
     aws_api_gateway_integration_response.accepted,
     aws_api_gateway_integration_response.failed,
     aws_api_gateway_gateway_response.bad_body,
+    aws_api_gateway_integration.history,
   ]
 }
 
