@@ -1,0 +1,15 @@
+output "ingest_url" {
+  description = "Адреса приймача (TARGET_URL емулятора)"
+  value       = "${aws_api_gateway_stage.prod.invoke_url}/${aws_api_gateway_resource.measurements.path_part}"
+}
+
+output "api_key" {
+  description = "Ключ доступу (terraform output -raw api_key)"
+  value       = aws_api_gateway_api_key.emulator.value
+  sensitive   = true
+}
+
+output "queue_url" {
+  description = "URL черги вимірювань"
+  value       = aws_sqs_queue.measurements.url
+}

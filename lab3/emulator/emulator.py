@@ -2,10 +2,12 @@
 import asyncio
 import logging
 import signal
+import ssl
 import sys
 from collections import Counter
 
 import aiohttp
+import truststore
 from dotenv import load_dotenv
 
 from config import Config, ConfigError, load_config
@@ -94,7 +96,12 @@ async def run(config: Config) -> Stats:
         log.info("датчик %s (%s): кожні %d мс",
                  sensor.sensor_id, sensor.sensor_type, sensor.interval_ms)
 
+    # сертифікати перевіряються за системним сховищем: встановлений з python.org
+    # інтерпретатор на macOS інакше може їх не знайти
+    tls = truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+
     async with aiohttp.ClientSession(
+        connector=aiohttp.TCPConnector(ssl=tls),
         headers={"x-api-key": config.api_key},
         timeout=aiohttp.ClientTimeout(total=REQUEST_TIMEOUT_SECONDS),
     ) as session:
