@@ -2,14 +2,17 @@
 import asyncio
 import logging
 import signal
+import json
 import ssl
 import sys
 from collections import Counter
+from datetime import datetime, timezone
 
 import aiohttp
 import truststore
 from dotenv import load_dotenv
 
+from camera import CONTENT_TYPE, Camera
 from config import Config, ConfigError, load_config
 from sensors import Sensor
 
@@ -70,6 +73,53 @@ async def run_sensor(sensor: Sensor, session, url: str, stats: Stats, stop: asyn
         await asyncio.wait(pending)
 
 
+async def send_snapshot(session, upload_session, config: Config, camera: Camera, stats: Stats):
+    """Три кроки: отримати посилання, завантажити файл у S3, надіслати повідомлення в чергу."""
+    sensor_id = camera.config.sensor_id
+    measured_at = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    try:
+        image = camera.snapshot()
+
+        # 1. посилання на завантаження видає функція; розмір і тип входять у підпис
+        request = {"sensor_id": sensor_id, "content_type": CONTENT_TYPE, "size_bytes": len(image)}
+        async with session.post(config.upload_url, json=request) as response:
+            body = await response.text()
+            if response.status != 200:
+                raise RuntimeError(f"посилання: HTTP {response.status}: {body[:200]}")
+            grant = json.loads(body)
+
+        # 2. файл іде прямо в S3 (без ключа API); черга й база його не бачать
+        async with upload_session.put(grant["upload_url"], data=image,
+                                      headers=grant["headers"]) as response:
+            if response.status != 200:
+                raise RuntimeError(f"S3: HTTP {response.status}: {(await response.text())[:200]}")
+    except (aiohttp.ClientError, asyncio.TimeoutError, RuntimeError, ValueError) as error:
+        stats.last_error = f"{type(error).__name__}: {error}"
+        stats.errors[sensor_id] += 1
+        return
+
+    # 3. лише після успішного завантаження в чергу йде повідомлення з ключем об'єкта
+    message = {
+        "sensor_id": sensor_id,
+        "sensor_type": "camera",
+        "object_key": grant["object_key"],
+        "content_type": CONTENT_TYPE,
+        "location": {"lat": camera.config.lat, "lon": camera.config.lon},
+        "measured_at": measured_at,
+    }
+    await send(session, config.target_url, message, stats)
+
+
+async def run_camera(camera: Camera, session, upload_session, config: Config,
+                     stats: Stats, stop: asyncio.Event):
+    while not stop.is_set():
+        await send_snapshot(session, upload_session, config, camera, stats)
+        try:
+            await asyncio.wait_for(stop.wait(), camera.config.interval_s)
+        except asyncio.TimeoutError:
+            pass
+
+
 async def report(stats: Stats, stop: asyncio.Event):
     while not stop.is_set():
         try:
@@ -95,6 +145,8 @@ async def run(config: Config) -> Stats:
     for sensor in config.sensors:
         log.info("датчик %s (%s): кожні %d мс",
                  sensor.sensor_id, sensor.sensor_type, sensor.interval_ms)
+    if config.camera:
+        log.info("камера %s: знімок кожні %d с", config.camera.sensor_id, config.camera.interval_s)
 
     # сертифікати перевіряються за системним сховищем: встановлений з python.org
     # інтерпретатор на macOS інакше може їх не знайти
@@ -105,12 +157,19 @@ async def run(config: Config) -> Stats:
         headers={"x-api-key": config.api_key},
         timeout=aiohttp.ClientTimeout(total=REQUEST_TIMEOUT_SECONDS),
     ) as session:
-        reporter = asyncio.create_task(report(stats, stop))
-        await asyncio.gather(
-            *(run_sensor(Sensor(c), session, config.target_url, stats, stop)
-              for c in config.sensors)
-        )
-        await reporter
+        # завантаження в S3 іде окремою сесією: ключ API не передається за межі шлюзу
+        async with aiohttp.ClientSession(
+            connector=aiohttp.TCPConnector(ssl=tls),
+            timeout=aiohttp.ClientTimeout(total=30),
+        ) as upload_session:
+            reporter = asyncio.create_task(report(stats, stop))
+            tasks = [run_sensor(Sensor(c), session, config.target_url, stats, stop)
+                     for c in config.sensors]
+            if config.camera:
+                tasks.append(run_camera(Camera(config.camera), session, upload_session,
+                                        config, stats, stop))
+            await asyncio.gather(*tasks)
+            await reporter
 
     return stats
 

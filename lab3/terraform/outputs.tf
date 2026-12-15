@@ -19,6 +19,16 @@ output "raw_table" {
   value       = aws_dynamodb_table.raw.name
 }
 
+output "upload_url" {
+  description = "Адреса отримання посилання для завантаження знімка"
+  value       = "${aws_api_gateway_stage.prod.invoke_url}/uploads"
+}
+
+output "images_bucket" {
+  description = "Бакет зі знімками камер"
+  value       = aws_s3_bucket.images.bucket
+}
+
 output "queue_url" {
   description = "URL черги вимірювань"
   value       = aws_sqs_queue.measurements.url

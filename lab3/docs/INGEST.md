@@ -15,14 +15,16 @@
 | Поле | Тип | Обмеження |
 |---|---|---|
 | `sensor_id` | рядок | 1–64 символи |
-| `sensor_type` | рядок | `temperature`, `humidity` або `light` |
+| `sensor_type` | рядок | `temperature`, `humidity`, `light` або `camera` |
 | `value` | число | |
 | `unit` | рядок | 1–16 символів |
 | `location.lat` | число | від -90 до 90 |
 | `location.lon` | число | від -180 до 180 |
 | `measured_at` | рядок | ISO 8601 в UTC, наприклад `2026-01-15T10:30:00.123Z` |
 
-Усі поля обов'язкові.
+Усі поля обов'язкові для датчиків температури, вологості та освітленості. Повідомлення камери
+(`sensor_type: camera`) замість `value` і `unit` містить `object_key` та `content_type`
+(див. [BLOB.md](BLOB.md)).
 
 ## Відповіді
 

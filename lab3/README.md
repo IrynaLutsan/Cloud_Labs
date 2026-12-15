@@ -3,7 +3,7 @@
 Емулятор трьох датчиків надсилає вимірювання через REST у чергу, serverless-функція обробляє їх
 і зберігає в реляційній базі, окремий запит повертає історію. Повідомлення, які не вдалося
 обробити, потрапляють у чергу недоставлених (DLQ). Сирі вимірювання додатково зберігаються
-в DynamoDB.
+в DynamoDB, а знімки камери передаються прямо в S3 за підписаними посиланнями.
 
 ```
 Емулятор ─► API Gateway ─► SQS ─► Lambda processor ─► RDS MySQL ◄─ Lambda history ◄─ API Gateway
@@ -17,6 +17,7 @@
 |---|---|
 | Приймач | `POST https://mhpiyr48gb.execute-api.us-east-1.amazonaws.com/prod/measurements` |
 | Історія | `GET https://mhpiyr48gb.execute-api.us-east-1.amazonaws.com/prod/sensors/{sensor_id}/history` |
+| Посилання для завантаження знімка | `POST https://mhpiyr48gb.execute-api.us-east-1.amazonaws.com/prod/uploads` |
 
 Обидва запити вимагають заголовок `x-api-key`. Ключ у репозиторії не зберігається:
 `terraform output -raw api_key`. Адреса діє, доки інфраструктура розгорнута.
@@ -28,6 +29,7 @@
 | [`emulator/`](emulator/) | емулятор датчиків, Dockerfile, [інструкція із запуску](emulator/README.md) |
 | [`functions/processor/`](functions/processor/) | обробка повідомлень із черги |
 | [`functions/history/`](functions/history/) | запит історії |
+| [`functions/upload/`](functions/upload/) | видача підписаних посилань для завантаження знімків |
 | [`functions/common/`](functions/common/) | спільна робота з базою, залежності, сертифікат RDS |
 | [`terraform/`](terraform/) | уся інфраструктура |
 | [`docs/`](docs/) | документація та скріншоти перевірок |
@@ -40,6 +42,7 @@
 - [DATA.md](docs/DATA.md) — збереження та історія (завдання 4)
 - [DLQ.md](docs/DLQ.md) — черга недоставлених повідомлень (бонус, завдання 5)
 - [NOSQL.md](docs/NOSQL.md) — сирі дані в DynamoDB (бонус, завдання 6)
+- [BLOB.md](docs/BLOB.md) — знімки камери в S3 (бонус, завдання 7)
 
 ## Розгортання
 

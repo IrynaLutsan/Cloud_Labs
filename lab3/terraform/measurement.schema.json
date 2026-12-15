@@ -2,12 +2,14 @@
   "$schema": "http://json-schema.org/draft-04/schema#",
   "title": "Measurement",
   "type": "object",
-  "required": ["sensor_id", "sensor_type", "value", "unit", "location", "measured_at"],
+  "required": ["sensor_id", "sensor_type", "location", "measured_at"],
   "properties": {
     "sensor_id": { "type": "string", "minLength": 1, "maxLength": 64 },
-    "sensor_type": { "type": "string", "enum": ["temperature", "humidity", "light"] },
+    "sensor_type": { "type": "string", "enum": ["temperature", "humidity", "light", "camera"] },
     "value": { "type": "number" },
     "unit": { "type": "string", "minLength": 1, "maxLength": 16 },
+    "object_key": { "type": "string", "minLength": 1, "maxLength": 255 },
+    "content_type": { "type": "string", "enum": ["image/jpeg", "image/png"] },
     "location": {
       "type": "object",
       "required": ["lat", "lon"],
@@ -20,5 +22,15 @@
       "type": "string",
       "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z$"
     }
-  }
+  },
+  "oneOf": [
+    {
+      "properties": { "sensor_type": { "enum": ["temperature", "humidity", "light"] } },
+      "required": ["value", "unit"]
+    },
+    {
+      "properties": { "sensor_type": { "enum": ["camera"] } },
+      "required": ["object_key", "content_type"]
+    }
+  ]
 }

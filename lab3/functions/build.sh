@@ -3,7 +3,7 @@
 set -eu
 cd "$(dirname "$0")"
 
-for name in processor history; do
+for name in processor history upload; do
   rm -rf "build/$name"
   mkdir -p "build/$name"
   python3 -m pip install --quiet --disable-pip-version-check \

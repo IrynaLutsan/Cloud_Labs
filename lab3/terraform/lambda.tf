@@ -57,6 +57,7 @@ resource "aws_lambda_function" "processor" {
       DB_PASSWORD = random_password.db.result
       DB_SSL_CA   = "/var/task/rds-ca.pem"
       RAW_TABLE   = aws_dynamodb_table.raw.name
+      BUCKET      = aws_s3_bucket.images.bucket
     }
   }
 

@@ -9,7 +9,7 @@ RECORD_ERRORS = (pymysql.err.DataError, pymysql.err.IntegrityError,
 
 # первинний ключ (sensor_id, measured_at) забезпечує ідемпотентність
 # і водночас є індексом для запитів історії за датчиком і часом
-SCHEMA = """
+MEASUREMENTS_SCHEMA = """
 CREATE TABLE IF NOT EXISTS measurements (
     sensor_id       VARCHAR(64)  NOT NULL,
     measured_at     DATETIME(3)  NOT NULL,
@@ -28,6 +28,21 @@ CREATE TABLE IF NOT EXISTS measurements (
 )
 """
 
+# знімки камер мають інші поля, тому зберігаються окремо; сам файл лежить у S3
+IMAGES_SCHEMA = """
+CREATE TABLE IF NOT EXISTS images (
+    sensor_id    VARCHAR(64)  NOT NULL,
+    measured_at  DATETIME(3)  NOT NULL,
+    object_key   VARCHAR(255) NOT NULL,
+    content_type VARCHAR(32)  NOT NULL,
+    size_bytes   INT          NOT NULL,
+    lat          DOUBLE       NOT NULL,
+    lon          DOUBLE       NOT NULL,
+    processed_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (sensor_id, measured_at)
+)
+"""
+
 COLUMNS = ("sensor_id", "measured_at", "sensor_type", "value", "unit",
            "converted_value", "converted_unit", "delta", "is_anomaly",
            "anomaly_reason", "lat", "lon")
@@ -36,6 +51,13 @@ COLUMNS = ("sensor_id", "measured_at", "sensor_type", "value", "unit",
 INSERT = (
     f"INSERT INTO measurements ({', '.join(COLUMNS)}) "
     f"VALUES ({', '.join(f'%({c})s' for c in COLUMNS)}) "
+    "ON DUPLICATE KEY UPDATE sensor_id = sensor_id"
+)
+
+INSERT_IMAGE = (
+    "INSERT INTO images (sensor_id, measured_at, object_key, content_type, size_bytes, lat, lon) "
+    "VALUES (%(sensor_id)s, %(measured_at)s, %(object_key)s, %(content_type)s, "
+    "%(size_bytes)s, %(lat)s, %(lon)s) "
     "ON DUPLICATE KEY UPDATE sensor_id = sensor_id"
 )
 
@@ -65,7 +87,8 @@ def connect():
         connect_timeout=5,
     )
     with connection.cursor() as cursor:
-        cursor.execute(SCHEMA)
+        cursor.execute(MEASUREMENTS_SCHEMA)
+        cursor.execute(IMAGES_SCHEMA)
     _connection = connection
     return connection
 
@@ -84,3 +107,8 @@ def insert(cursor, row) -> bool:
     """Повертає False, якщо таке вимірювання вже збережене."""
     # MySQL рахує 1 змінений рядок для вставки і 0 для незмінного дубліката
     return cursor.execute(INSERT, row) == 1
+
+
+def insert_image(cursor, row) -> bool:
+    """Повертає False, якщо знімок із таким часом уже збережений."""
+    return cursor.execute(INSERT_IMAGE, row) == 1

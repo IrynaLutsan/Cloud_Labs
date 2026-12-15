@@ -53,6 +53,25 @@ def parse(message: dict) -> dict:
     }
 
 
+def parse_image(message: dict) -> dict:
+    """Перевіряє повідомлення камери: знімок передається посиланням, а не даними."""
+    content_type = message["content_type"]
+    if content_type not in ("image/jpeg", "image/png"):
+        raise ValueError(f"непідтримуваний content_type: {content_type}")
+    object_key = message["object_key"]
+    if not isinstance(object_key, str) or not 0 < len(object_key) <= 255:
+        raise ValueError("object_key має бути рядком до 255 символів")
+    return {
+        "sensor_id": str(message["sensor_id"]),
+        "sensor_type": "camera",
+        "object_key": object_key,
+        "content_type": content_type,
+        "lat": float(message["location"]["lat"]),
+        "lon": float(message["location"]["lon"]),
+        "measured_at": parse_utc(message["measured_at"]),
+    }
+
+
 def process(measurement: dict, previous: float | None) -> dict:
     """Додає перерахунок одиниць, відхилення від попереднього і ознаку аномалії."""
     rules = RULES[measurement["sensor_type"]]

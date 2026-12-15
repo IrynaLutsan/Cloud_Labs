@@ -149,6 +149,7 @@ resource "aws_api_gateway_deployment" "main" {
     redeploy = sha1(join(",", [
       filesha1("${path.module}/api.tf"),
       filesha1("${path.module}/history.tf"),
+      filesha1("${path.module}/blob.tf"),
       filesha1("${path.module}/measurement.schema.json"),
     ]))
   }
@@ -163,6 +164,7 @@ resource "aws_api_gateway_deployment" "main" {
     aws_api_gateway_integration_response.failed,
     aws_api_gateway_gateway_response.bad_body,
     aws_api_gateway_integration.history,
+    aws_api_gateway_integration.uploads,
   ]
 }
 
