@@ -18,3 +18,8 @@ output "queue_url" {
   description = "URL черги вимірювань"
   value       = aws_sqs_queue.measurements.url
 }
+
+output "dlq_url" {
+  description = "URL черги недоставлених повідомлень"
+  value       = aws_sqs_queue.dlq.url
+}

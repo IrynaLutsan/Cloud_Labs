@@ -13,6 +13,7 @@ flowchart LR
     end
 
     Q -->|пакет повідомлень| P
+    Q -.->|3 невдалі спроби| X[(DLQ)]
     P -->|INSERT| D
     G -->|виклик| H
     H -->|SELECT| D
@@ -25,6 +26,7 @@ flowchart LR
 | Емулятор | три датчики (температура, вологість, освітленість), кожен зі своєю частотою 20–100 мс; працює локально або в контейнері | — |
 | API Gateway | публічна точка входу: перевіряє ключ, валідує тіло за JSON Schema, обмежує частоту | [`api.tf`](../terraform/api.tf), [`history.tf`](../terraform/history.tf) |
 | SQS | буфер між прийманням і обробкою; тримає повідомлення до 1 доби | [`sqs.tf`](../terraform/sqs.tf) |
+| SQS DLQ | повідомлення, які не вдалося обробити за три спроби, зберігаються 14 діб для розбору | [`sqs.tf`](../terraform/sqs.tf) |
 | Lambda `processor` | перерахунок одиниць, перевірка діапазону, відхилення, позначка аномалії, запис без дублікатів | [`lambda.tf`](../terraform/lambda.tf) |
 | RDS MySQL | оброблені вимірювання; первинний ключ `(sensor_id, measured_at)` | [`rds.tf`](../terraform/rds.tf) |
 | Lambda `history` | історія датчика за часовим проміжком | [`history.tf`](../terraform/history.tf) |
