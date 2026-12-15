@@ -1,6 +1,7 @@
 """Обробка вимірювань за типом датчика (без звернень до AWS і бази)."""
 import math
-from datetime import datetime, timezone
+
+from timeutil import parse_utc
 
 # для кожного типу: очікувана одиниця, допустимий діапазон, найбільший
 # природний стрибок між сусідніми вимірюваннями та перерахунок одиниць
@@ -39,9 +40,6 @@ def parse(message: dict) -> dict:
     if not math.isfinite(value):
         raise ValueError("value не є скінченним числом")
 
-    measured_at = datetime.fromisoformat(message["measured_at"])
-    if measured_at.tzinfo is None:
-        raise ValueError("measured_at має містити часовий пояс")
 
     return {
         "sensor_id": str(message["sensor_id"]),
@@ -51,7 +49,7 @@ def parse(message: dict) -> dict:
         "lat": float(message["location"]["lat"]),
         "lon": float(message["location"]["lon"]),
         # у базі час зберігається в UTC без часового поясу
-        "measured_at": measured_at.astimezone(timezone.utc).replace(tzinfo=None),
+        "measured_at": parse_utc(message["measured_at"]),
     }
 
 

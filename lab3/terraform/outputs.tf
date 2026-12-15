@@ -14,6 +14,11 @@ output "history_url" {
   value       = "${aws_api_gateway_stage.prod.invoke_url}/sensors/{sensor_id}/history"
 }
 
+output "raw_table" {
+  description = "Таблиця DynamoDB із сирими вимірюваннями"
+  value       = aws_dynamodb_table.raw.name
+}
+
 output "queue_url" {
   description = "URL черги вимірювань"
   value       = aws_sqs_queue.measurements.url

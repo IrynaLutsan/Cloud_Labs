@@ -1,9 +1,11 @@
 """GET /sensors/{sensor_id}/history: історія вимірювань датчика, найновіші першими."""
 import json
 import logging
-from datetime import datetime, timezone
+from decimal import Decimal
 
 import db
+import raw_store
+import timeutil
 
 log = logging.getLogger()
 log.setLevel(logging.INFO)
@@ -21,15 +23,14 @@ LIMIT %s
 """
 
 
-def parse_time(name: str, text: str) -> datetime:
+def parse_time(name: str, text: str):
     # незакодований "+" у рядку запиту перетворюється на пробіл
     try:
-        value = datetime.fromisoformat(text.replace(" ", "+"))
+        return timeutil.parse_utc(text.replace(" ", "+"))
+    except timeutil.NoTimezone:
+        raise ValueError(f"{name}: вкажіть часовий пояс, наприклад Z") from None
     except ValueError:
         raise ValueError(f"{name}: очікується час у форматі ISO 8601") from None
-    if value.tzinfo is None:
-        raise ValueError(f"{name}: вкажіть часовий пояс, наприклад Z")
-    return value.astimezone(timezone.utc).replace(tzinfo=None)
 
 
 def parse_request(event: dict):
@@ -48,7 +49,11 @@ def parse_request(event: dict):
     if not 1 <= limit <= MAX_LIMIT:
         raise ValueError(f"limit має бути від 1 до {MAX_LIMIT}")
 
-    return sensor_id, start, end, limit
+    source = params.get("source", "sql")
+    if source not in ("sql", "nosql"):
+        raise ValueError("source має бути sql або nosql")
+
+    return sensor_id, start, end, limit, source
 
 
 def build_query(sensor_id, start, end, limit):
@@ -76,15 +81,26 @@ def to_item(row) -> dict:
         "is_anomaly": bool(is_anomaly),
         "anomaly_reason": anomaly_reason,
         "location": {"lat": lat, "lon": lon},
-        "measured_at": measured_at.isoformat(timespec="milliseconds") + "Z",
+        "measured_at": timeutil.format_utc(measured_at),
     }
+
+
+def to_raw_item(item) -> dict:
+    """Сире вимірювання з DynamoDB: повідомлення в тому вигляді, як воно надійшло."""
+    return {**item["payload"], "measured_at": item["measured_at"]}
+
+
+def json_default(value):
+    if isinstance(value, Decimal):
+        return int(value) if value == value.to_integral_value() else float(value)
+    raise TypeError(type(value))
 
 
 def respond(status: int, body) -> dict:
     return {
         "statusCode": status,
         "headers": {"Content-Type": "application/json; charset=utf-8"},
-        "body": json.dumps(body, ensure_ascii=False),
+        "body": json.dumps(body, ensure_ascii=False, default=json_default),
     }
 
 
@@ -94,9 +110,13 @@ def lambda_handler(event, context):
     except ValueError as error:
         return respond(400, {"error": str(error)})
 
-    sql, args = build_query(*request)
-    with db.connect().cursor() as cursor:
-        cursor.execute(sql, args)
-        items = [to_item(row) for row in cursor.fetchall()]
-    log.info("sensor_id=%s повернуто=%d", request[0], len(items))
+    sensor_id, start, end, limit, source = request
+    if source == "nosql":
+        items = [to_raw_item(i) for i in raw_store.history(sensor_id, start, end, limit)]
+    else:
+        sql, args = build_query(sensor_id, start, end, limit)
+        with db.connect().cursor() as cursor:
+            cursor.execute(sql, args)
+            items = [to_item(row) for row in cursor.fetchall()]
+    log.info("sensor_id=%s source=%s повернуто=%d", sensor_id, source, len(items))
     return respond(200, items)
